@@ -1,0 +1,55 @@
+# PV-YOLO26 v3: Native P2/4 Micro-Hotspot Branch + Semantic-First P4 PV Prior + Non-Cascaded Parallel Soft Gating
+nc: 80
+end2end: True
+reg_max: 1
+scales:
+  n: [0.50, 0.25, 1024]
+
+backbone:
+  - [-1, 1, Conv, [64, 3, 2]]           # 0-P1/2
+  - [-1, 1, Conv, [128, 3, 2]]          # 1-P2/4
+  - [-1, 2, C3k2, [256, False, 0.25]]   # 2-P2/4 (64ch, 160x160)
+  - [-1, 1, Conv, [256, 3, 2]]          # 3-P3/8
+  - [-1, 2, C3k2, [512, False, 0.25]]   # 4-P3/8 (128ch, 80x80)
+  - [-1, 1, Conv, [512, 3, 2]]          # 5-P4/16
+  - [-1, 2, C3k2, [512, True]]          # 6-P4/16 (128ch, 40x40)
+  - [-1, 1, Conv, [1024, 3, 2]]         # 7-P5/32
+  - [-1, 2, C3k2, [1024, True]]         # 8-P5/32 (256ch, 20x20)
+  - [-1, 1, SPPF, [1024, 5, 3, True]]   # 9
+  - [-1, 2, C2PSA, [1024]]              # 10 (Global Context)
+
+head:
+  # --- Top-Down FPN (P5 -> P4 -> P3 -> P2) ---
+  - [-1, 1, nn.Upsample, [None, 2, "nearest"]]  # 11 (40x40)
+  - [[-1, 6], 1, Concat, [1]]                   # 12
+  - [-1, 2, C3k2, [512, True]]                  # 13 (Semantic P4, 128ch, 40x40)
+  - [-1, 1, PVPriorHeadP4, [128, 32]]           # 14 Semantic-First Multi-Scale PV Prior (40x40)
+
+  - [-1, 1, nn.Upsample, [None, 2, "nearest"]]  # 15 (80x80)
+  - [[-1, 4], 1, Concat, [1]]                   # 16
+  - [-1, 2, C3k2, [256, True]]                  # 17 (Top-Down P3, 64ch, 80x80)
+
+  - [-1, 1, nn.Upsample, [None, 2, "nearest"]]  # 18 (160x160)
+  - [[-1, 2], 1, Concat, [1]]                   # 19
+  - [-1, 2, C3k2, [128, True]]                  # 20 (Raw P2/4, 32ch, 160x160)
+
+  # --- Bottom-Up PANet (严格无门控透传，彻底杜绝级联衰减) ---
+  - [-1, 1, Conv, [128, 3, 2]]                  # 21 (from 20)
+  - [[-1, 17], 1, Concat, [1]]                  # 22
+  - [-1, 2, C3k2, [256, True]]                  # 23 (Raw P3/8, 64ch, 80x80)
+
+  - [-1, 1, Conv, [256, 3, 2]]                  # 24 (from 23)
+  - [[-1, 13], 1, Concat, [1]]                  # 25
+  - [-1, 2, C3k2, [512, True]]                  # 26 (Raw P4/16, 128ch, 40x40)
+
+  - [-1, 1, Conv, [512, 3, 2]]                  # 27 (from 26)
+  - [[-1, 10], 1, Concat, [1]]                  # 28
+  - [-1, 1, C3k2, [1024, True, 0.5, True]]      # 29 (Raw P5/32, 256ch, 20x20)
+
+  # --- 并行单次非级联软门控（仅在送入 Detect 前施加一次）---
+  - [20, 1, PVSoftGateRefV2, ["up4", True, 0.25, 0.55, 0.40]]   # 30 Gated P2/4
+  - [23, 1, PVSoftGateRefV2, ["up2", True, 0.30, 0.60, 0.45]]   # 31 Gated P3/8
+  - [26, 1, PVSoftGateRefV2, ["same", True, 0.35, 0.65, 0.50]]  # 32 Gated P4/16
+  - [29, 1, PVSoftGateRefV2, ["down2", True, 0.40, 0.70, 0.55]] # 33 Gated P5/32
+
+  - [[30, 31, 32, 33], 1, Detect, [nc]]         # 34 Detect(P2, P3, P4, P5)

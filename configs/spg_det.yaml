@@ -1,0 +1,47 @@
+# PV-YOLO26 Final (GDSP): Gradient-Decoupled Semantic P4 Prior + Boundary-Protected PV-Gated SPD-P2F + Non-Cascaded Parallel Gate
+nc: 80
+end2end: True
+reg_max: 1
+scales:
+  n: [0.50, 0.25, 1024]
+
+backbone:
+  - [-1, 1, Conv, [64, 3, 2]]           # 0-P1/2
+  - [-1, 1, Conv, [128, 3, 2]]          # 1-P2/4
+  - [-1, 2, C3k2, [256, False, 0.25]]   # 2-P2/4 (64ch, 160x160)
+  - [-1, 1, Conv, [256, 3, 2]]          # 3-P3/8
+  - [-1, 2, C3k2, [512, False, 0.25]]   # 4-P3/8 (128ch, 80x80)
+  - [-1, 1, Conv, [512, 3, 2]]          # 5-P4/16
+  - [-1, 2, C3k2, [512, True]]          # 6-P4/16 (128ch, 40x40)
+  - [-1, 1, Conv, [1024, 3, 2]]         # 7-P5/32
+  - [-1, 2, C3k2, [1024, True]]         # 8-P5/32 (256ch, 20x20)
+  - [-1, 1, SPPF, [1024, 5, 3, True]]   # 9
+  - [-1, 2, C2PSA, [1024]]              # 10
+
+head:
+  - [-1, 1, nn.Upsample, [None, 2, "nearest"]]                        # 11 (40x40)
+  - [[-1, 6], 1, Concat, [1]]                                         # 12
+  - [-1, 2, C3k2, [512, True]]                                        # 13 (Semantic P4, 128ch)
+  - [-1, 1, PVPriorHeadP4, [128, 32, 0.1]]                            # 14 GDSP: grad_scale=0.1 阻断特征同质化
+
+  - [-1, 1, nn.Upsample, [None, 2, "nearest"]]                        # 15 (80x80)
+  - [2, 1, SPDP2Down, [64, 64]]                                       # 16 M1: Lossless P2->P3
+  - [-1, 1, PVSoftGateRefV2, ["up2", True, 0.10, 0.35, 0.20, True]]   # 17 M1xM2: 3x3边界保护门控 SPD-P2
+  - [[15, 4, 17], 1, Concat, [1]]                                     # 18
+  - [-1, 2, C3k2, [256, True]]                                        # 19 (Raw P3/8, 64ch)
+
+  # --- Bottom-Up PANet (严格无门控透传) ---
+  - [-1, 1, Conv, [256, 3, 2]]                                        # 20
+  - [[-1, 13], 1, Concat, [1]]                                        # 21
+  - [-1, 2, C3k2, [512, True]]                                        # 22 (Raw P4/16, 128ch)
+
+  - [-1, 1, Conv, [512, 3, 2]]                                        # 23
+  - [[-1, 10], 1, Concat, [1]]                                        # 24
+  - [-1, 1, C3k2, [1024, True, 0.5, True]]                            # 25 (Raw P5/32, 256ch)
+
+  # --- 并行单次 3x3边界保护软门控 ---
+  - [19, 1, PVSoftGateRefV2, ["up2", True, 0.30, 0.65, 0.45, True]]   # 26 Gated P3/8
+  - [22, 1, PVSoftGateRefV2, ["same", True, 0.35, 0.70, 0.50, True]]  # 27 Gated P4/16
+  - [25, 1, PVSoftGateRefV2, ["down2", True, 0.40, 0.75, 0.55, True]] # 28 Gated P5/32
+
+  - [[26, 27, 28], 1, Detect, [nc]]                                   # 29 Detect([64, 128, 256])
