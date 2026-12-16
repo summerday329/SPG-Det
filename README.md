@@ -197,7 +197,7 @@ If you find this code or benchmark useful in your research, please consider citi
 @article{xia2026spgdet,
   title   = {Semantic-First Array Prior Gating for UAV Infrared Photovoltaic Hotspot Detection},
   author  = {Xia, Tian and Zhou, Lanju and Quan, Lihong},
-  journal = {Acta Energiae Solaris Sinica},
+  journal = {Under Reviewing},
   year    = {2026},
   note    = {Under review}
 }
