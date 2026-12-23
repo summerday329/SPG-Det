@@ -7,7 +7,7 @@ Official PyTorch and TensorRT implementation of **SPG-Det** (*Semantic-First Arr
 [![Release v1.0.0](https://img.shields.io/badge/Release-v1.0.0-orange.svg)](https://github.com/summerday329/SPG-Det/releases/tag/v1.0.0)
 
 
-!-- ![SPG-Det Architecture](assets/architecture.png) -->
+![SPG-Det Architecture](assets/architecture.png)
 
 ---
 
