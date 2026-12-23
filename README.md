@@ -6,8 +6,8 @@ Official PyTorch and TensorRT implementation of **SPG-Det** (*Semantic-First Arr
 [![Python 3.10](https://img.shields.io/badge/Python-3.10-green.svg)](https://www.python.org/)
 [![Release v1.0.0](https://img.shields.io/badge/Release-v1.0.0-orange.svg)](https://github.com/summerday329/SPG-Det/releases/tag/v1.0.0)
 
-> **Optional visual tip:** Export Fig. 1 from the manuscript to `assets/architecture.png` and uncomment the line below to display the network diagram on the repository homepage.
-> `<!-- ![SPG-Det Architecture](assets/architecture.png) -->`
+
+`<!-- ![SPG-Det Architecture](assets/architecture.png) -->`
 
 ---
 
